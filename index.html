@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Doğa Koruyucuları</title>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary-color: #2e7d32;
+            --secondary-color: #81c784;
+            --bg-color: #f1f8e9;
+            --text-color: #1b5e20;
+        }
+
+        body {
+            font-family: 'Poppins', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            text-align: center;
+        }
+
+        header {
+            background-color: var(--primary-color);
+            color: white;
+            width: 100%;
+            padding: 1.5rem 0;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 1.8rem;
+            letter-spacing: 1px;
+        }
+
+        main {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem 1rem;
+            width: 100%;
+            max-width: 500px;
+        }
+
+        #start-btn {
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            padding: 1rem 2rem;
+            font-size: 1.1rem;
+            font-weight: 600;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: transform 0.2s, background-color 0.2s;
+            box-shadow: 0 4px 10px rgba(46, 125, 50, 0.3);
+        }
+
+        #start-btn:active {
+            transform: scale(0.95);
+        }
+
+        #webcam-container {
+            margin: 1.5rem 0;
+            border-radius: 15px;
+            overflow: hidden;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.1);
+            border: 4px solid var(--secondary-color);
+            display: none; /* Kamera başlayınca görünür olacak */
+        }
+
+        #webcam-container canvas {
+            display: block;
+            width: 100%;
+            max-width: 100%;
+            height: auto;
+        }
+
+        #result-container {
+            background: white;
+            padding: 1.5rem;
+            border-radius: 15px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+            width: 90%;
+            display: none; /* Sonuç bulununca görünür olacak */
+        }
+
+        #class-name {
+            font-size: 1.4rem;
+            font-weight: 800;
+            margin: 0 0 0.5rem 0;
+            color: var(--primary-color);
+        }
+
+        #thank-you-msg {
+            font-size: 1rem;
+            font-weight: 600;
+            color: #388e3c;
+            margin: 0;
+        }
+
+        #loading {
+            display: none;
+            font-weight: 600;
+            margin-top: 1rem;
+            color: var(--primary-color);
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Doğa Koruyucuları</h1>
+    </header>
+
+    <main>
+        <p>Kameranızı açın ve atığı taratın. Yapay zeka atığı sınıflandırsın!</p>
+        
+        <button id="start-btn" type="button" onclick="init()">Kamerayı Başlat</button>
+        <div id="loading">Yapay Zeka Modeli Yükleniyor, Lütfen Bekleyin...</div>
+        
+        <div id="webcam-container"></div>
+        
+        <div id="result-container">
+            <h2 id="class-name">Atık Aranıyor...</h2>
+            <p id="thank-you-msg">Sıfır atık projesine katkınızdan dolayı teşekkür ederiz!</p>
+        </div>
+    </main>
+
+    <!-- TensorFlow.js ve Teachable Machine kütüphaneleri -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+    
+    <script type="text/javascript">
+        // ÖNEMLİ: Aşağıdaki URL'yi Teachable Machine'den aldığın kendi model linkin ile değiştir.
+        const URL = "https://teachablemachine.withgoogle.com/models/p8lwYV7dN/";
+
+        let model, webcam, labelContainer, maxPredictions;
+
+        async function init() {
+            document.getElementById("start-btn").style.display = "none";
+            document.getElementById("loading").style.display = "block";
+
+            const modelURL = URL + "model.json";
+            const metadataURL = URL + "metadata.json";
+
+            // Modeli Yükle
+            model = await tmImage.load(modelURL, metadataURL);
+            maxPredictions = model.getTotalClasses();
+
+            // Web Kamerası Ayarları (Mobil uyumlu)
+            const flip = false; // Mobilde arka kamerayı kullanırken aynalama yapmaya gerek yok
+            webcam = new tmImage.Webcam(300, 300, flip);
+            
+            // Mobilde arka kamerayı açmaya zorluyoruz (facingMode: "environment")
+            await webcam.setup({ facingMode: "environment" }); 
+            await webcam.play();
+            window.requestAnimationFrame(loop);
+
+            // DOM Güncellemeleri
+            document.getElementById("loading").style.display = "none";
+            const webcamContainer = document.getElementById("webcam-container");
+            webcamContainer.style.display = "block";
+            webcamContainer.appendChild(webcam.canvas);
+            
+            document.getElementById("result-container").style.display = "block";
+            document.getElementById("thank-you-msg").style.display = "none";
+        }
+
+        async function loop() {
+            webcam.update(); // Kamerayı sürekli güncelle
+            await predict();
+            window.requestAnimationFrame(loop);
+        }
+
+        async function predict() {
+            // Modeli kullanarak tahmin yap
+            const predictions = await model.predict(webcam.canvas);
+            
+            let highestProb = 0;
+            let detectedClass = "";
+
+            // En yüksek olasılıklı sınıfı bul
+            for (let i = 0; i < maxPredictions; i++) {
+                if (predictions[i].probability > highestProb) {
+                    highestProb = predictions[i].probability;
+                    detectedClass = predictions[i].className;
+                }
+            }
+
+            const classNameEl = document.getElementById("class-name");
+            const thankYouMsgEl = document.getElementById("thank-you-msg");
+
+            // Eşleşme %60 (0.60) üzerindeyse göster
+            if (highestProb > 0.60) {
+                // Eğer "Arkaplan" veya boş gibi bir sınıfın varsa, onu buraya bir if koşulu ile filtreleyebilirsin.
+                // Örn: if(detectedClass !== "Arkaplan") { ... }
+                
+                classNameEl.innerHTML = detectedClass + " <br><span style='font-size:1rem; color:#666;'>Eşleşme: %" + Math.round(highestProb * 100) + "</span>";
+                thankYouMsgEl.style.display = "block";
+            } else {
+                classNameEl.innerText = "Kameraya bir atık gösterin...";
+                thankYouMsgEl.style.display = "none";
+            }
+        }
+    </script>
+</body>
+</html>
